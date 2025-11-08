@@ -1,0 +1,235 @@
+import { useState, useCallback, useRef } from 'react';
+import { Message, Conversation } from '../types';
+import { sendMessage } from '../services/api';
+import { useLocalStorage } from './useLocalStorage';
+
+export function useChat() {
+  const [conversations, setConversations] = useLocalStorage<Conversation[]>('conversations', []);
+  const [currentConversationId, setCurrentConversationId] = useState<string | null>(
+    conversations.length > 0 ? conversations[0].id : null
+  );
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const currentConversation = conversations.find(
+    (conv) => conv.id === currentConversationId
+  );
+
+  // 创建新会话
+  const createConversation = useCallback(() => {
+    const newConversation: Conversation = {
+      id: Date.now().toString(),
+      title: 'New Chat',
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    setConversations((prev) => [newConversation, ...prev]);
+    setCurrentConversationId(newConversation.id);
+    return newConversation.id;
+  }, [setConversations]);
+
+  // 更新会话标题（基于第一条消息）
+  const updateConversationTitle = useCallback(
+    (conversationId: string, firstMessage: string) => {
+      setConversations((prev) =>
+        prev.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                title: firstMessage.slice(0, 30) + (firstMessage.length > 30 ? '...' : ''),
+              }
+            : conv
+        )
+      );
+    },
+    [setConversations]
+  );
+
+  // 发送消息
+  const sendUserMessage = useCallback(
+    async (content: string) => {
+      if (!content.trim()) return;
+
+      let conversationId = currentConversationId;
+
+      // 如果没有当前会话，创建新会话
+      if (!conversationId) {
+        conversationId = createConversation();
+      }
+
+      const userMessage: Message = {
+        id: Date.now().toString(),
+        role: 'user',
+        content: content.trim(),
+        timestamp: Date.now(),
+      };
+
+      // 添加用户消息
+      setConversations((prev) =>
+        prev.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                messages: [...conv.messages, userMessage],
+                updatedAt: Date.now(),
+              }
+            : conv
+        )
+      );
+
+      // 如果是第一条消息，更新会话标题
+      const conversation = conversations.find((c) => c.id === conversationId);
+      if (conversation && conversation.messages.length === 0) {
+        updateConversationTitle(conversationId, content);
+      }
+
+      // 创建 AI 消息占位符
+      const assistantMessageId = (Date.now() + 1).toString();
+      const assistantMessage: Message = {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        timestamp: Date.now(),
+        isStreaming: true,
+      };
+
+      setConversations((prev) =>
+        prev.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                messages: [...conv.messages, assistantMessage],
+                updatedAt: Date.now(),
+              }
+            : conv
+        )
+      );
+
+      setIsLoading(true);
+      setError(null);
+
+      // 创建 AbortController 用于取消请求
+      abortControllerRef.current = new AbortController();
+
+      try {
+        const currentMessages = [
+          ...(conversation?.messages || []),
+          userMessage,
+        ];
+
+        await sendMessage({
+          messages: currentMessages,
+          onChunk: (chunk) => {
+            setConversations((prev) =>
+              prev.map((conv) =>
+                conv.id === conversationId
+                  ? {
+                      ...conv,
+                      messages: conv.messages.map((msg) =>
+                        msg.id === assistantMessageId
+                          ? { ...msg, content: msg.content + chunk }
+                          : msg
+                      ),
+                    }
+                  : conv
+              )
+            );
+          },
+          signal: abortControllerRef.current.signal,
+        });
+
+        // 标记流式传输完成
+        setConversations((prev) =>
+          prev.map((conv) =>
+            conv.id === conversationId
+              ? {
+                  ...conv,
+                  messages: conv.messages.map((msg) =>
+                    msg.id === assistantMessageId
+                      ? { ...msg, isStreaming: false }
+                      : msg
+                  ),
+                  updatedAt: Date.now(),
+                }
+              : conv
+          )
+        );
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Failed to send message';
+        setError(errorMessage);
+
+        // 移除失败的 AI 消息
+        setConversations((prev) =>
+          prev.map((conv) =>
+            conv.id === conversationId
+              ? {
+                  ...conv,
+                  messages: conv.messages.filter((msg) => msg.id !== assistantMessageId),
+                }
+              : conv
+          )
+        );
+      } finally {
+        setIsLoading(false);
+        abortControllerRef.current = null;
+      }
+    },
+    [
+      currentConversationId,
+      conversations,
+      createConversation,
+      setConversations,
+      updateConversationTitle,
+    ]
+  );
+
+  // 停止生成
+  const stopGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsLoading(false);
+    }
+  }, []);
+
+  // 切换会话
+  const switchConversation = useCallback((conversationId: string) => {
+    setCurrentConversationId(conversationId);
+    setError(null);
+  }, []);
+
+  // 删除会话
+  const deleteConversation = useCallback(
+    (conversationId: string) => {
+      setConversations((prev) => prev.filter((conv) => conv.id !== conversationId));
+
+      if (currentConversationId === conversationId) {
+        const remaining = conversations.filter((conv) => conv.id !== conversationId);
+        setCurrentConversationId(remaining.length > 0 ? remaining[0].id : null);
+      }
+    },
+    [conversations, currentConversationId, setConversations]
+  );
+
+  // 清空所有会话
+  const clearAllConversations = useCallback(() => {
+    setConversations([]);
+    setCurrentConversationId(null);
+  }, [setConversations]);
+
+  return {
+    conversations,
+    currentConversation,
+    isLoading,
+    error,
+    sendUserMessage,
+    stopGeneration,
+    createConversation,
+    switchConversation,
+    deleteConversation,
+    clearAllConversations,
+  };
+}
