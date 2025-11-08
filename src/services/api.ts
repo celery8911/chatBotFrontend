@@ -1,81 +1,73 @@
 import type { Message } from '../types/index.js';
 
-// 将 Cloudflare Workers URL 配置为环境变量
-const API_URL = import.meta.env.VITE_API_URL || 'https://your-worker.workers.dev';
+// GraphQL endpoint（默认指向 Cloudflare Worker）
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://your-worker.workers.dev';
+const GRAPHQL_ENDPOINT = `${API_BASE_URL.replace(/\/$/, '')}/graphql`;
+
+const SEND_MESSAGE_MUTATION = `
+  mutation SendMessage($messages: [MessageInput!]!) {
+    sendMessage(messages: $messages) {
+      content
+    }
+  }
+`;
+
+const HEALTH_QUERY = `
+  query HealthCheck {
+    health {
+      status
+      timestamp
+    }
+  }
+`;
 
 export interface SendMessageOptions {
   messages: Message[];
-  onChunk?: (chunk: string) => void;
   signal?: AbortSignal;
 }
 
 /**
- * 发送消息到 Cloudflare Workers API，支持流式响应
+ * 通过 GraphQL mutation 发送消息
  */
 export async function sendMessage({
   messages,
-  onChunk,
   signal,
 }: SendMessageOptions): Promise<string> {
   try {
-    const response = await fetch(`${API_URL}/chat`, {
+    const response = await fetch(GRAPHQL_ENDPOINT, {
+      mode: 'cors',
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        messages: messages.map((msg) => ({
-          role: msg.role,
-          content: msg.content,
-        })),
+        query: SEND_MESSAGE_MUTATION,
+        variables: {
+          messages: messages.map((msg) => ({
+            role: msg.role,
+            content: msg.content,
+          })),
+        },
       }),
       signal,
     });
+
+    const result = await response.json();
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) {
-      throw new Error('Response body is not readable');
+    if (result.errors?.length) {
+      throw new Error(result.errors[0]?.message || 'GraphQL error');
     }
 
-    const decoder = new TextDecoder();
-    let fullContent = '';
-
-    while (true) {
-      const { done, value } = await reader.read();
-
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n').filter(line => line.trim() !== '');
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.slice(6);
-
-          if (data === '[DONE]') {
-            continue;
-          }
-
-          try {
-            const parsed = JSON.parse(data);
-            const content = parsed.choices?.[0]?.delta?.content || '';
-
-            if (content) {
-              fullContent += content;
-              onChunk?.(content);
-            }
-          } catch (e) {
-            console.error('Error parsing chunk:', e);
-          }
-        }
-      }
+    const content = result.data?.sendMessage?.content;
+    if (typeof content !== 'string') {
+      throw new Error('Invalid response from server');
     }
 
-    return fullContent;
+    return content;
   } catch (error) {
     if (error instanceof Error) {
       if (error.name === 'AbortError') {
@@ -88,12 +80,27 @@ export async function sendMessage({
 }
 
 /**
- * 测试 API 连接
+ * 测试 GraphQL 健康查询
  */
 export async function testConnection(): Promise<boolean> {
   try {
-    const response = await fetch(`${API_URL}/health`);
-    return response.ok;
+    const response = await fetch(GRAPHQL_ENDPOINT, {
+      mode: 'cors',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        query: HEALTH_QUERY,
+      }),
+    });
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const result = await response.json();
+    return result.data?.health?.status === 'ok';
   } catch {
     return false;
   }

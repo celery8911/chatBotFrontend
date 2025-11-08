@@ -121,29 +121,11 @@ export function useChat() {
 
       try {
         const messagesToSend = [...currentMessages, userMessage];
-
-        await sendMessage({
+        const assistantReply = await sendMessage({
           messages: messagesToSend,
-          onChunk: (chunk) => {
-            setConversations((prev) =>
-              prev.map((conv) =>
-                conv.id === conversationId
-                  ? {
-                      ...conv,
-                      messages: conv.messages.map((msg) =>
-                        msg.id === assistantMessageId
-                          ? { ...msg, content: msg.content + chunk }
-                          : msg
-                      ),
-                    }
-                  : conv
-              )
-            );
-          },
           signal: abortControllerRef.current.signal,
         });
 
-        // 标记流式传输完成
         setConversations((prev) =>
           prev.map((conv) =>
             conv.id === conversationId
@@ -151,7 +133,7 @@ export function useChat() {
                   ...conv,
                   messages: conv.messages.map((msg) =>
                     msg.id === assistantMessageId
-                      ? { ...msg, isStreaming: false }
+                      ? { ...msg, content: assistantReply, isStreaming: false }
                       : msg
                   ),
                   updatedAt: Date.now(),

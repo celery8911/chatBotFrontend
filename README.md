@@ -4,7 +4,7 @@
 
 ## 功能特性
 
-- ✅ **流式输出**: 支持 AI 回复的打字效果
+- ✅ **GraphQL 通信**: 通过 GraphQL mutation 与 Cloudflare Worker 交互
 - ✅ **Markdown 渲染**: 完整支持 Markdown 语法和代码高亮
 - ✅ **会话管理**: 创建、切换和删除多个会话
 - ✅ **本地存储**: 会话数据保存在浏览器本地
@@ -38,7 +38,7 @@ npm install
 VITE_API_URL=https://your-worker.workers.dev
 ```
 
-将 `https://your-worker.workers.dev` 替换为你的 Cloudflare Workers API 地址。
+该地址应当指向 Worker 根路径，前端会自动请求 `https://your-worker.workers.dev/graphql`。
 
 ### 3. 启动开发服务器
 
@@ -58,13 +58,20 @@ npm run build
 
 ## API 接口说明
 
-后端 API 需要实现以下接口：
+前端通过 GraphQL mutation 与后端通信，所有请求都发送到 `/graphql`。
 
-### POST /chat
+### Mutation: `sendMessage`
 
-发送消息到 AI 并接收流式响应。
+**请求示例**
+```graphql
+mutation SendMessage($messages: [MessageInput!]!) {
+  sendMessage(messages: $messages) {
+    content
+  }
+}
+```
 
-**请求体:**
+**变量示例**
 ```json
 {
   "messages": [
@@ -76,13 +83,15 @@ npm run build
 }
 ```
 
-**响应:**
-Server-Sent Events (SSE) 格式的流式数据：
-
-```
-data: {"choices":[{"delta":{"content":"你"}}]}
-data: {"choices":[{"delta":{"content":"好"}}]}
-data: [DONE]
+**响应示例**
+```json
+{
+  "data": {
+    "sendMessage": {
+      "content": "你好！今天我能帮你什么？"
+    }
+  }
+}
 ```
 
 ## 项目结构
