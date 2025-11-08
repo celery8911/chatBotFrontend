@@ -1,14 +1,16 @@
 import { ChatContainer } from './components/ChatContainer';
 import { Sidebar } from './components/Sidebar';
+import { ThemeToggle } from './components/ThemeToggle';
+import { ErrorAlert } from './components/ErrorAlert';
 import { useChat } from './hooks/useChat';
-import { useTheme } from './hooks/useTheme';
-import { Moon, Sun } from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 function App() {
   const {
     conversations,
     currentConversation,
     isLoading,
+    error,
     sendUserMessage,
     stopGeneration,
     createConversation,
@@ -16,10 +18,25 @@ function App() {
     deleteConversation,
   } = useChat();
 
-  const { theme, toggleTheme } = useTheme();
+  const [showError, setShowError] = useState(false);
+
+  useEffect(() => {
+    if (error) {
+      setShowError(true);
+    }
+  }, [error]);
+
+  const handleDismissError = () => {
+    setShowError(false);
+  };
 
   return (
     <div className="h-screen flex bg-white dark:bg-chat-bg-dark">
+      {/* Error Alert */}
+      {showError && error && (
+        <ErrorAlert message={error} onDismiss={handleDismissError} />
+      )}
+
       {/* Sidebar */}
       <Sidebar
         conversations={conversations}
@@ -38,17 +55,7 @@ function App() {
               {currentConversation?.title || 'AI Chat'}
             </h1>
 
-            <button
-              onClick={toggleTheme}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-              aria-label="Toggle theme"
-            >
-              {theme === 'light' ? (
-                <Moon size={20} className="text-gray-700 dark:text-gray-300" />
-              ) : (
-                <Sun size={20} className="text-gray-700 dark:text-gray-300" />
-              )}
-            </button>
+            <ThemeToggle />
           </div>
         </header>
 
