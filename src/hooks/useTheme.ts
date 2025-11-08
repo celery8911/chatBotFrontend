@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocalStorage } from './useLocalStorage';
-import { Theme } from '../types';
+import type { Theme } from '../types/index.js';
 
 export function useTheme() {
   const [theme, setTheme] = useLocalStorage<Theme>('theme', 'light');

@@ -1,4 +1,4 @@
-import { Message } from '../types';
+import type { Message } from '../types/index.js';
 
 // 将 Cloudflare Workers URL 配置为环境变量
 const API_URL = import.meta.env.VITE_API_URL || 'https://your-worker.workers.dev';

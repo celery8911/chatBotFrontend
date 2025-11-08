@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import { Message, Conversation } from '../types';
+import type { Message, Conversation } from '../types/index.js';
 import { sendMessage } from '../services/api';
 import { useLocalStorage } from './useLocalStorage';
 
@@ -67,22 +67,27 @@ export function useChat() {
         timestamp: Date.now(),
       };
 
+      // 用于存储当前会话的消息
+      let currentMessages: Message[] = [];
+
       // 添加用户消息
-      setConversations((prev) =>
-        prev.map((conv) =>
-          conv.id === conversationId
-            ? {
-                ...conv,
-                messages: [...conv.messages, userMessage],
-                updatedAt: Date.now(),
-              }
-            : conv
-        )
-      );
+      setConversations((prev) => {
+        const updated = prev.map((conv) => {
+          if (conv.id === conversationId) {
+            currentMessages = conv.messages; // 保存当前消息
+            return {
+              ...conv,
+              messages: [...conv.messages, userMessage],
+              updatedAt: Date.now(),
+            };
+          }
+          return conv;
+        });
+        return updated;
+      });
 
       // 如果是第一条消息，更新会话标题
-      const conversation = conversations.find((c) => c.id === conversationId);
-      if (conversation && conversation.messages.length === 0) {
+      if (currentMessages.length === 0) {
         updateConversationTitle(conversationId, content);
       }
 
@@ -115,13 +120,10 @@ export function useChat() {
       abortControllerRef.current = new AbortController();
 
       try {
-        const currentMessages = [
-          ...(conversation?.messages || []),
-          userMessage,
-        ];
+        const messagesToSend = [...currentMessages, userMessage];
 
         await sendMessage({
-          messages: currentMessages,
+          messages: messagesToSend,
           onChunk: (chunk) => {
             setConversations((prev) =>
               prev.map((conv) =>
@@ -179,7 +181,6 @@ export function useChat() {
     },
     [
       currentConversationId,
-      conversations,
       createConversation,
       setConversations,
       updateConversationTitle,
@@ -204,14 +205,18 @@ export function useChat() {
   // 删除会话
   const deleteConversation = useCallback(
     (conversationId: string) => {
-      setConversations((prev) => prev.filter((conv) => conv.id !== conversationId));
+      setConversations((prev) => {
+        const remaining = prev.filter((conv) => conv.id !== conversationId);
 
-      if (currentConversationId === conversationId) {
-        const remaining = conversations.filter((conv) => conv.id !== conversationId);
-        setCurrentConversationId(remaining.length > 0 ? remaining[0].id : null);
-      }
+        // 如果删除的是当前会话，切换到第一个剩余会话
+        if (currentConversationId === conversationId) {
+          setCurrentConversationId(remaining.length > 0 ? remaining[0].id : null);
+        }
+
+        return remaining;
+      });
     },
-    [conversations, currentConversationId, setConversations]
+    [currentConversationId, setConversations]
   );
 
   // 清空所有会话

@@ -1,4 +1,4 @@
-import { Message } from '../types';
+import type { Message } from '../types/index.js';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { User, Bot } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';

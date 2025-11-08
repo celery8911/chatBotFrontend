@@ -1,35 +1,62 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { ChatContainer } from './components/ChatContainer';
+import { useChat } from './hooks/useChat';
+import { useTheme } from './hooks/useTheme';
+import { Moon, Sun, Plus } from 'lucide-react';
 
 function App() {
-  const [count, setCount] = useState(0)
+  const {
+    currentConversation,
+    isLoading,
+    sendUserMessage,
+    stopGeneration,
+    createConversation,
+  } = useChat();
+
+  const { theme, toggleTheme } = useTheme();
 
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+    <div className="h-screen flex flex-col bg-white dark:bg-chat-bg-dark">
+      {/* Header */}
+      <header className="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-chat-bg-dark">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white">
+              AI Chat
+            </h1>
+            <button
+              onClick={createConversation}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors text-sm"
+            >
+              <Plus size={16} />
+              New Chat
+            </button>
+          </div>
+
+          <button
+            onClick={toggleTheme}
+            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            aria-label="Toggle theme"
+          >
+            {theme === 'light' ? (
+              <Moon size={20} className="text-gray-700 dark:text-gray-300" />
+            ) : (
+              <Sun size={20} className="text-gray-700 dark:text-gray-300" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Chat Area */}
+      <main className="flex-1 overflow-hidden">
+        <ChatContainer
+          messages={currentConversation?.messages || []}
+          isLoading={isLoading}
+          onSendMessage={sendUserMessage}
+          onStopGeneration={stopGeneration}
+        />
+      </main>
+    </div>
+  );
 }
 
-export default App
+export default App;
